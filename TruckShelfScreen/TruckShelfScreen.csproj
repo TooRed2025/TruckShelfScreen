@@ -1,0 +1,39 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+	<PropertyGroup>
+		<TargetFramework>netstandard2.1</TargetFramework>
+		<LangVersion>12</LangVersion>
+		<Nullable>disable</Nullable>
+		<Authors>TooRed</Authors>
+		<Version>1.0.0</Version>
+		<AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+		<GameDirectory>D:\SteamLibrary\steamapps\common\REPO\</GameDirectory>
+		<GameExePath>$(GameDirectory)REPO.exe</GameExePath>
+		<GameManagedDirectory>$(GameDirectory)REPO_Data\Managed\</GameManagedDirectory>
+	</PropertyGroup>
+
+	<!-- Add Package Sources -->
+	<PropertyGroup>
+		<RestoreAdditionalProjectSources>
+			https://api.nuget.org/v3/index.json;
+			https://nuget.bepinex.dev/v3/index.json;
+			https://nuget.windows10ce.com/nuget/v3/index.json
+		</RestoreAdditionalProjectSources>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<PackageReference Include="BepInEx.Analyzers" Version="1.*" PrivateAssets="all" />
+		<PackageReference Include="UnityEngine.Modules" Version="6000.3.26" IncludeAssets="compile" PrivateAssets="all" />
+		<PackageReference Include="R.E.P.O.Modding.GameLibs.Steam" Version="*-*" PrivateAssets="all" />
+		<PackageReference Include="Zehs.REPOLib" Version="4.*" ExcludeAssets="runtime" />
+		<PackageReference Include="BepInEx.Core" Version="5.*" ExcludeAssets="runtime" />
+		<PackageReference Include="Linkoid.Repo.Plugin.Build" Version="*" PrivateAssets="all" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<None Include="..\README.md" Link="README.md" CopyToPluginOutputDirectory="Always" />
+		<None Include="..\CHANGELOG.md" Link="CHANGELOG.md" CopyToPluginOutputDirectory="Always" />
+		<None Update="truckshelf" CopyToPluginOutputDirectory="Always" />
+	</ItemGroup>
+
+</Project>
