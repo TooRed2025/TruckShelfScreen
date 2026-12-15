@@ -45,8 +45,8 @@ namespace TruckShelfScreen
         ];
         private static ScreenUI _instance;
 
-        internal const byte PageSetCode = 169;
-        internal const byte TextSetCode = 170;
+        internal const byte PageSetCode = 167;
+        internal const byte TextSetCode = 168;
 
         private static int _lastTextPage = int.MinValue;
         private static string _lastText;
@@ -255,7 +255,7 @@ namespace TruckShelfScreen
         }
 
         //纯文本
-        public static void SetPageText(int page, string text, bool sync = false)
+        internal static void SetPageText(int page, string text, bool sync = false)
         {
             if (!TryWrite(page, out var s)) return;
 
@@ -267,7 +267,7 @@ namespace TruckShelfScreen
         }
 
         //委托
-        public static void SetPageProvider(int page, System.Func<string> provider, bool sync = false)
+        internal static void SetPageProvider(int page, System.Func<string> provider, bool sync = false)
         {
             if (!TryWrite(page, out var s)) return;
 
@@ -277,10 +277,10 @@ namespace TruckShelfScreen
             _instance?.RefreshIfShowing(page);
         }
 
-        public static string GetPageText(int page)
+        internal static string GetPageText(int page)
             => Valid(page) ? Slots[Slot(page)].Cached : null;
 
-        public static void ClearPage(int page, bool sync = false)
+        internal static void ClearPage(int page, bool sync = false)
         {
             if (!TryWrite(page, out var s)) return;
 
@@ -291,7 +291,7 @@ namespace TruckShelfScreen
         }
 
         //主机交还某页
-        public static void ReleasePage(int page)
+        internal static void ReleasePage(int page)
         {
             if (!Valid(page)) return;
             var s = Slots[Slot(page)];
@@ -309,12 +309,13 @@ namespace TruckShelfScreen
         }
 
         //切页
-        public static bool ShowPage(int page)
+        internal static bool ShowPage(int page, bool sync = false)
         {
             if (_instance == null || !Valid(page)) return false;
             _instance._page = page;
             _instance._liveTimer = 0f;
             _instance.Refresh();
+            if (sync) SyncPage(page);
             return true;
         }
 
