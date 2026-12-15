@@ -25,7 +25,6 @@
 		<PackageReference Include="BepInEx.Analyzers" Version="1.*" PrivateAssets="all" />
 		<PackageReference Include="UnityEngine.Modules" Version="6000.3.26" IncludeAssets="compile" PrivateAssets="all" />
 		<PackageReference Include="R.E.P.O.Modding.GameLibs.Steam" Version="*-*" PrivateAssets="all" />
-		<PackageReference Include="Zehs.REPOLib" Version="4.*" ExcludeAssets="runtime" />
 		<PackageReference Include="BepInEx.Core" Version="5.*" ExcludeAssets="runtime" />
 		<PackageReference Include="Linkoid.Repo.Plugin.Build" Version="*" PrivateAssets="all" />
 	</ItemGroup>

@@ -1,15 +1,16 @@
 using BepInEx;
 using BepInEx.Configuration;
 using BepInEx.Logging;
+using ExitGames.Client.Photon;
 using HarmonyLib;
-using REPOLib.Modules;
+using Photon.Pun;
+using Photon.Realtime;
 using System;
 
 namespace TruckShelfScreen
 {
     [BepInPlugin(PluginGuid, PluginName, PluginVersion)]
-    [BepInDependency(REPOLib.MyPluginInfo.PLUGIN_GUID, BepInDependency.DependencyFlags.HardDependency)]
-    public class Main : BaseUnityPlugin
+    public class Main : BaseUnityPlugin, IOnEventCallback
     {
         private const string PluginGuid = "TooRed.TruckShelfScreen";
         private const string PluginName = "Truck_Shelf&Screen";
@@ -19,13 +20,6 @@ namespace TruckShelfScreen
         public static ConfigEntry<string> DeBug { get; private set; }
         public static ConfigEntry<int> ScreenFontSize { get; private set; }
         public static ConfigEntry<string> FontName { get; private set; }
-
-        //主机
-        internal static NetworkedEvent PageEvent;
-        //客机
-        internal static NetworkedEvent PageRequestEvent;
-        //主机
-        internal static NetworkedEvent TextEvent;
 
         private static Harmony Harmony;
 
@@ -42,10 +36,8 @@ namespace TruckShelfScreen
             FontName = Config.Bind("Screen", "Font Name", "NotoSansSC-VariableFont", new ConfigDescription("Name of the font asset used on the screen. Leave empty to use the game default font.", null));
             FontName.SettingChanged += OnFontNameChanged;
 
-            PageEvent = new NetworkedEvent("TruckShelfScreen.Page", ScreenUI.OnPageReceived);
-            PageRequestEvent = new NetworkedEvent("TruckShelfScreen.PageRequest", ScreenUI.OnPageRequested);
-            TextEvent = new NetworkedEvent("TruckShelfScreen.Text", ScreenUI.OnTextReceived);
             Harmony.PatchAll();
+            PhotonNetwork.AddCallbackTarget(this);
         }
 
         private static void OnScreenFontSizeChanged(object sender, EventArgs e)
@@ -66,9 +58,24 @@ namespace TruckShelfScreen
             Log.LogInfo($"{message}");
         }
 
+        //收到其他玩家发来的模组事件
+        public void OnEvent(EventData photonEvent)
+        {
+            switch (photonEvent.Code)
+            {
+                case ScreenUI.PageSetCode:
+                    ScreenUI.OnPageSet(photonEvent.CustomData);
+                    break;
+                case ScreenUI.TextSetCode:
+                    ScreenUI.OnTextSet(photonEvent.CustomData);
+                    break;
+            }
+        }
+
         private void OnDestroy()
         {
             Harmony?.UnpatchSelf();
+            PhotonNetwork.RemoveCallbackTarget(this);
         }
     }
 }

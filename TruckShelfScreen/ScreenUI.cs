@@ -1,7 +1,8 @@
 using System.Collections;
 using System.Collections.Generic;
 using ExitGames.Client.Photon;
-using REPOLib.Modules;
+using Photon.Pun;
+using Photon.Realtime;
 using TMPro;
 using UnityEngine;
 
@@ -44,6 +45,9 @@ namespace TruckShelfScreen
         ];
         private static ScreenUI _instance;
 
+        internal const byte PageSetCode = 169;
+        internal const byte TextSetCode = 170;
+
         private static int _lastTextPage = int.MinValue;
         private static string _lastText;
 
@@ -65,11 +69,8 @@ namespace TruckShelfScreen
             slot = null;
             if (!Valid(page)) return false;
 
-            var s = Slots[Slot(page)];
-            if (s.Remote && !SemiFunc.IsMasterClientOrSingleplayer()) return false;
-
-            slot = s;
-            return true;
+            slot = Slots[Slot(page)];
+            return !slot.Remote;
         }
 
         internal static ScreenUI Bind(GameObject screen)
@@ -250,7 +251,7 @@ namespace TruckShelfScreen
             string text = s.Cached ?? string.Empty;
             SetText(text);
 
-            if (s.Synced) SyncText(_page, text);
+            if (s.Synced) SendText(_page, text);
         }
 
         //纯文本
@@ -292,7 +293,8 @@ namespace TruckShelfScreen
         //主机交还某页
         public static void ReleasePage(int page)
         {
-            if (!TryWrite(page, out var s)) return;
+            if (!Valid(page)) return;
+            var s = Slots[Slot(page)];
 
             s.Remote = false;
             s.Synced = false;
@@ -303,7 +305,7 @@ namespace TruckShelfScreen
             _instance?.RefreshIfShowing(page);
 
             if (SemiFunc.IsMasterClientOrSingleplayer() && SemiFunc.IsMultiplayer())
-                Main.TextEvent.RaiseEvent(new object[] { page, null }, NetworkingEvents.RaiseOthers, SendOptions.SendReliable);
+                SendText(page, null);
         }
 
         //切页
@@ -324,50 +326,71 @@ namespace TruckShelfScreen
         //同步
         private static void SyncPage(int page)
         {
-            if (SemiFunc.IsMasterClientOrSingleplayer())
-                Main.PageEvent.RaiseEvent(page, NetworkingEvents.RaiseOthers, SendOptions.SendReliable);
-            else
-                Main.PageRequestEvent.RaiseEvent(page, NetworkingEvents.RaiseMasterClient, SendOptions.SendReliable);
+            if (!SemiFunc.IsMultiplayer()) return;
+
+            if (SemiFunc.IsMasterClientOrSingleplayer()) SendPage(page, ReceiverGroup.Others);
+            else SendPage(page, ReceiverGroup.MasterClient);
+        }
+
+        private static void SendPage(int page, ReceiverGroup to)
+        {
+            if (!PhotonNetwork.InRoom) return;
+            PhotonNetwork.RaiseEvent(PageSetCode, page,
+                new RaiseEventOptions { Receivers = to }, SendOptions.SendReliable);
         }
 
         //收取页码
-        internal static void OnPageReceived(EventData data)
+        internal static void OnPageSet(object data)
         {
-            if (data.CustomData is not int page || !Valid(page)) return;
-            ShowPage(page);
-        }
-
-        //收取客机页码
-        internal static void OnPageRequested(EventData data)
-        {
-            if (!SemiFunc.IsMasterClientOrSingleplayer()) return;
-            if (data.CustomData is not int page || !Valid(page)) return;
+            if (data is not int page || !Valid(page))
+            {
+                WarnForeign(PageSetCode, data);
+                return;
+            }
 
             ShowPage(page);
-            Main.PageEvent.RaiseEvent(page, NetworkingEvents.RaiseOthers, SendOptions.SendReliable);
+
+            //主机分发
+            if (SemiFunc.IsMasterClientOrSingleplayer()) SendPage(page, ReceiverGroup.Others);
         }
 
-        //主机下发当前页文字
-        private static void SyncText(int page, string text)
+        //解包失败
+        private static void WarnForeign(byte code, object data)
+        {
+            Main.Log.LogError($"[Net] code {code} carries a foreign packet: {data ?? "null"} ({data?.GetType().Name ?? "null"})");
+        }
+
+        //主机下发当前页文字null表示交还该页
+        private static void SendText(int page, string text)
         {
             if (!SemiFunc.IsMasterClientOrSingleplayer()) return;
-            if (!SemiFunc.IsMultiplayer()) return;
+            if (!SemiFunc.IsMultiplayer() || !PhotonNetwork.InRoom) return;
             if (_lastTextPage == page && _lastText == text) return;
 
             _lastTextPage = page;
             _lastText = text;
-            Main.TextEvent.RaiseEvent(new object[] { page, text }, NetworkingEvents.RaiseOthers, SendOptions.SendReliable);
+            PhotonNetwork.RaiseEvent(TextSetCode, new object[] { page, text },
+                new RaiseEventOptions { Receivers = ReceiverGroup.Others }, SendOptions.SendReliable);
         }
 
-        //收取主机下发的文字
-        internal static void OnTextReceived(EventData data)
+        //收取主机下发的文字包
+        internal static void OnTextSet(object data)
         {
-            if (data.CustomData is not object[] pack || pack.Length < 2) return;
-            if (pack[0] is not int page || !Valid(page)) return;
+            if (data is not object[] pack || pack.Length < 2)
+            {
+                WarnForeign(TextSetCode, data);
+                return;
+            }
+
+            if (pack[0] is not int page || !Valid(page))
+            {
+                WarnForeign(TextSetCode, pack[0]);
+                return;
+            }
 
             var s = Slots[Slot(page)];
 
-            //主机交还该页：撤掉标记，本地委托重新接管
+            //主机交还
             if (pack[1] is not string text)
             {
                 s.Remote = false;
