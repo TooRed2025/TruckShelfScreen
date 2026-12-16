@@ -8,8 +8,8 @@ namespace TruckShelfScreen
 {
     internal static class ShelfSet
     {
-        private static AssetBundle _bundle;
-        private static bool _tried;
+        private static AssetBundle bundle;
+        private static bool tried;
 
         private static readonly Vector3 LocalPos = new(-24.03f, -3.133f, 1.095f);
         private static readonly Vector3 LocalEuler = new(-90f, -90f, 0f);
@@ -19,9 +19,9 @@ namespace TruckShelfScreen
         internal static Transform Screen;
         internal static Transform Shelf;
 
-        internal static void Start(StartRoom __instance)
+        internal static void Start(StartRoom room)
         {
-            var mesh = FindTruckMesh(__instance.transform);
+            var mesh = FindTruckMesh(room.transform);
             if (mesh == null) return;
             Main.BugLog("Truck mesh found");
 
@@ -73,9 +73,9 @@ namespace TruckShelfScreen
 
         private static bool EnsureBundle()
         {
-            if (_bundle != null) return true;
-            if (_tried) return false;
-            _tried = true;
+            if (bundle != null) return true;
+            if (tried) return false;
+            tried = true;
 
             var dir = Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location);
             var path = Path.Combine(dir, "truckshelf");
@@ -84,14 +84,14 @@ namespace TruckShelfScreen
                 Main.Log.LogError("truckshelf bundle not found: " + path);
                 return false;
             }
-            _bundle = AssetBundle.LoadFromFile(path);
-            return _bundle != null;
+            bundle = AssetBundle.LoadFromFile(path);
+            return bundle != null;
         }
 
         private static T LoadAsset<T>(string assetName) where T : Object
         {
             if (!EnsureBundle()) return null;
-            var asset = _bundle.LoadAsset<T>(assetName);
+            var asset = bundle.LoadAsset<T>(assetName);
             if (asset == null) Main.BugLog("Asset not found in bundle: " + assetName);
             return asset;
         }
@@ -134,9 +134,9 @@ namespace TruckShelfScreen
             Main.BugLog($"Shelf slots inserted, items will spawn here first");
         }
 
-        public static void ShelfPriority(ItemManager __instance)
+        public static void ShelfPriority(ItemManager manager)
         {
-            var list = __instance.purchasedItems;
+            var list = manager.purchasedItems;
             if (list.Count < 2) return;
 
             var rest = new List<Item>(list.Count);

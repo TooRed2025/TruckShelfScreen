@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using ExitGames.Client.Photon;
 using Photon.Pun;
 using Photon.Realtime;
+using RepoNetcodeMini;
 using TMPro;
 using UnityEngine;
 
@@ -18,20 +19,20 @@ namespace TruckShelfScreen
             public bool Remote;
         }
 
-        private TextMeshProUGUI _text;
-        private Transform[] _buttons;
-        private Vector3[] _baseWorld;
-        private float[] _aimRadius;
-        private AudioSource _press;
-        private AudioSource _release;
-        private Camera _cam;
+        private TextMeshProUGUI label;
+        private Transform[] buttonObjs;
+        private Vector3[] homePositions;
+        private float[] aimRadii;
+        private AudioSource pressSfx;
+        private AudioSource releaseSfx;
+        private Camera camera;
 
         internal const int ButtonPages = 3;
         private const int DefaultPage = -1;
         private const float LiveRefresh = 0.25f;
-        private int _page = DefaultPage;
+        private int currentPage = DefaultPage;
 
-        private float _liveTimer;
+        private float liveTimer;
 
         private static readonly PageSlot[] Slots =
         [
@@ -43,16 +44,13 @@ namespace TruckShelfScreen
             new PageSlot { Provider = () => "Page 2" },
             new PageSlot { Provider = () => "Page 3" },
         ];
-        private static ScreenUI _instance;
+        private static ScreenUI instance;
 
-        internal const byte PageSetCode = 167;
-        internal const byte TextSetCode = 168;
+        private static int lastTextPage = int.MinValue;
+        private static string lastText;
 
-        private static int _lastTextPage = int.MinValue;
-        private static string _lastText;
-
-        private int _aim = -1;
-        private bool _pressing;
+        private int aimed = -1;
+        private bool pressing;
 
         private const float MaxDistance = 3f;
         private const float AimPadding = 1.15f;
@@ -76,12 +74,12 @@ namespace TruckShelfScreen
         internal static ScreenUI Bind(GameObject screen)
         {
             var ui = screen.AddComponent<ScreenUI>();
-            ui._text = screen.GetComponentInChildren<TextMeshProUGUI>(true);
+            ui.label = screen.GetComponentInChildren<TextMeshProUGUI>(true);
 
             var sfxPress = screen.transform.Find("SfxPress");
             var sfxRelease = screen.transform.Find("SfxRelease");
-            ui._press = sfxPress?.GetComponent<AudioSource>();
-            ui._release = sfxRelease?.GetComponent<AudioSource>();
+            ui.pressSfx = sfxPress?.GetComponent<AudioSource>();
+            ui.releaseSfx = sfxRelease?.GetComponent<AudioSource>();
 
             var list = new List<Transform>();
             foreach (var n in new[] { "柱体", "柱体.001", "柱体.002" })
@@ -91,29 +89,29 @@ namespace TruckShelfScreen
                 else Main.BugLog("Button not found under screen: " + n);
             }
 
-            ui._buttons = [.. list];
-            ui._baseWorld = new Vector3[ui._buttons.Length];
-            ui._aimRadius = new float[ui._buttons.Length];
+            ui.buttonObjs = [.. list];
+            ui.homePositions = new Vector3[ui.buttonObjs.Length];
+            ui.aimRadii = new float[ui.buttonObjs.Length];
 
-            for (int i = 0; i < ui._buttons.Length; i++)
+            for (int i = 0; i < ui.buttonObjs.Length; i++)
             {
-                ui._baseWorld[i] = ui._buttons[i].position;
+                ui.homePositions[i] = ui.buttonObjs[i].position;
 
-                var rend = ui._buttons[i].GetComponent<Renderer>();
+                var rend = ui.buttonObjs[i].GetComponent<Renderer>();
                 if (rend != null)
                 {
                     var b = rend.bounds;
                     var e = new[] { b.extents.x, b.extents.y, b.extents.z };
                     System.Array.Sort(e);
-                    ui._aimRadius[i] = e[1] * AimPadding;
+                    ui.aimRadii[i] = e[1] * AimPadding;
                 }
                 else
                 {
-                    ui._aimRadius[i] = 0.2f * AimPadding;
+                    ui.aimRadii[i] = 0.2f * AimPadding;
                 }
             }
 
-            _instance = ui;
+            instance = ui;
             ui.ApplyFont();
             ui.Refresh();
             return ui;
@@ -121,60 +119,62 @@ namespace TruckShelfScreen
 
         private void ApplyFont()
         {
-            if (_text == null) return;
-            _text.enableAutoSizing = false;
-            _text.fontSize = Main.ScreenFontSize.Value;
+            if (label == null) return;
+            label.enableAutoSizing = false;
+            label.fontSize = Main.ScreenFontSize.Value;
             Utils.InitGameFont();
             if (Utils.gameFont == null) return;
-            _text.font = Utils.gameFont;
-            _text.fontSharedMaterial = Utils.gameFont.material;
+            label.font = Utils.gameFont;
+            label.fontSharedMaterial = Utils.gameFont.material;
         }
 
         internal static void ApplyFontSize()
         {
-            if (_instance == null || _instance._text == null) return;
-            _instance._text.fontSize = Main.ScreenFontSize.Value;
+            if (instance == null || instance.label == null) return;
+            instance.label.fontSize = Main.ScreenFontSize.Value;
         }
 
         internal static void ApplyFontAsset()
         {
-            if (_instance == null) return;
-            _instance.ApplyFont();
+            if (instance == null) return;
+            instance.ApplyFont();
         }
 
         private void Update()
         {
-            if (_cam == null) _cam = Camera.main;
-            if (_cam == null) return;
+            if (Input.GetKeyDown(KeyCode.F8)) TestBroadcast();
 
-            _aim = AimIndex(_cam);
+            if (camera == null) camera = Camera.main;
+            if (camera == null) return;
+
+            aimed = AimIndex(camera);
             UpdateAimIndicator();
 
-            if (Valid(_page) && Slots[Slot(_page)].Provider != null)
+            if (Valid(currentPage) && Slots[Slot(currentPage)].Provider != null)
             {
-                _liveTimer += Time.deltaTime;
-                if (_liveTimer >= LiveRefresh)
+                liveTimer += Time.deltaTime;
+                if (liveTimer >= LiveRefresh)
                 {
-                    _liveTimer = 0f;
+                    liveTimer = 0f;
                     Refresh();
                 }
             }
 
             if (!InputManager.instance.KeyDown(InputKey.Interact) && !InputManager.instance.KeyDown(InputKey.Grab)) return;
-            if (_aim < 0 || _pressing) return;
+            if (aimed < 0 || pressing) return;
 
-            int next = (_page == _aim) ? DefaultPage : _aim;
+            int next = (currentPage == aimed) ? DefaultPage : aimed;
             ShowPage(next);
             SyncPage(next);
-            StartCoroutine(PressCo(_aim, _cam));
+            StartCoroutine(PressCo(aimed, camera));
         }
 
         private void UpdateAimIndicator()
         {
-            if (_aim < 0) return;
+            if (aimed < 0) return;
             if (PhysGrabber.instance.grabbed) return;
 
-            Aim.instance.SetState(_pressing ? Aim.State.Grab : Aim.State.Grabbable);
+            Aim.instance.SetState(pressing ? Aim.State.Grab : Aim.State.Grabbable);
         }
 
         private int AimIndex(Camera cam)
@@ -185,17 +185,17 @@ namespace TruckShelfScreen
             int best = -1;
             float bestPerp = float.MaxValue;
 
-            for (int i = 0; i < _buttons.Length; i++)
+            for (int i = 0; i < buttonObjs.Length; i++)
             {
-                if (_buttons[i] == null) continue;
+                if (buttonObjs[i] == null) continue;
 
-                Vector3 to = _baseWorld[i] - camPos;
+                Vector3 to = homePositions[i] - camPos;
                 float along = Vector3.Dot(to, fwd);
                 if (along <= 0.1f || along > MaxDistance) continue;
 
                 Vector3 perp = to - fwd * along;
                 float perpDist = perp.magnitude;
-                if (perpDist > _aimRadius[i]) continue;
+                if (perpDist > aimRadii[i]) continue;
 
                 if (perpDist < bestPerp)
                 {
@@ -208,14 +208,14 @@ namespace TruckShelfScreen
 
         private IEnumerator PressCo(int index, Camera cam)
         {
-            var t = _buttons[index];
+            var t = buttonObjs[index];
             if (t == null) yield break;
 
-            _pressing = true;
+            pressing = true;
             Vector3 dir = cam.transform.forward;
-            Vector3 home = _baseWorld[index];
+            Vector3 home = homePositions[index];
 
-            _press?.Play();
+            pressSfx?.Play();
 
             for (float e = 0f; e < PressTime; e += Time.deltaTime)
             {
@@ -224,7 +224,7 @@ namespace TruckShelfScreen
             }
 
             t.position = home - dir * PressDepth;
-            _release?.Play();
+            releaseSfx?.Play();
 
             for (float e = 0f; e < PressTime; e += Time.deltaTime)
             {
@@ -233,25 +233,25 @@ namespace TruckShelfScreen
             }
 
             t.position = home;
-            _pressing = false;
+            pressing = false;
         }
 
         internal void SetText(string text)
         {
-            if (_text == null || _text.text == text) return;
-            _text.text = text;
+            if (label == null || label.text == text) return;
+            label.text = text;
         }
 
         private void Refresh()
         {
-            var s = Slots[Slot(_page)];
+            var s = Slots[Slot(currentPage)];
             //被主机接管的页只显示下发内容
             if (!s.Remote && s.Provider != null) s.Cached = s.Provider();
 
             string text = s.Cached ?? string.Empty;
             SetText(text);
 
-            if (s.Synced) SendText(_page, text);
+            if (s.Synced) SendText(currentPage, text);
         }
 
         //纯文本
@@ -263,7 +263,7 @@ namespace TruckShelfScreen
             s.Synced = sync;
             bool changed = s.Cached != text;
             s.Cached = text;
-            if (changed || sync) _instance?.RefreshIfShowing(page);
+            if (changed || sync) instance?.RefreshIfShowing(page);
         }
 
         //委托
@@ -274,7 +274,7 @@ namespace TruckShelfScreen
             s.Provider = provider;
             s.Synced = sync;
             s.Cached = null;
-            _instance?.RefreshIfShowing(page);
+            instance?.RefreshIfShowing(page);
         }
 
         internal static string GetPageText(int page)
@@ -287,7 +287,7 @@ namespace TruckShelfScreen
             s.Provider = null;
             s.Synced = sync;
             s.Cached = null;
-            _instance?.RefreshIfShowing(page);
+            instance?.RefreshIfShowing(page);
         }
 
         //主机交还某页
@@ -300,9 +300,9 @@ namespace TruckShelfScreen
             s.Synced = false;
             s.Provider = null;
             s.Cached = null;
-            _lastTextPage = int.MinValue;
-            _lastText = null;
-            _instance?.RefreshIfShowing(page);
+            lastTextPage = int.MinValue;
+            lastText = null;
+            instance?.RefreshIfShowing(page);
 
             if (SemiFunc.IsMasterClientOrSingleplayer() && SemiFunc.IsMultiplayer())
                 SendText(page, null);
@@ -311,17 +311,17 @@ namespace TruckShelfScreen
         //切页
         internal static bool ShowPage(int page, bool sync = false)
         {
-            if (_instance == null || !Valid(page)) return false;
-            _instance._page = page;
-            _instance._liveTimer = 0f;
-            _instance.Refresh();
+            if (instance == null || !Valid(page)) return false;
+            instance.currentPage = page;
+            instance.liveTimer = 0f;
+            instance.Refresh();
             if (sync) SyncPage(page);
             return true;
         }
 
         private void RefreshIfShowing(int page)
         {
-            if (_page == page) Refresh();
+            if (currentPage == page) Refresh();
         }
 
         //同步
@@ -333,11 +333,25 @@ namespace TruckShelfScreen
             else SendPage(page, ReceiverGroup.MasterClient);
         }
 
-        private static void SendPage(int page, ReceiverGroup to)
+        private static void SendPage(int page, ReceiverGroup receivers)
         {
-            if (!PhotonNetwork.InRoom) return;
-            PhotonNetwork.RaiseEvent(PageSetCode, page,
-                new RaiseEventOptions { Receivers = to }, SendOptions.SendReliable);
+            if (!SemiFunc.IsMultiplayer()) return;
+
+            SendRaw("PageSet", page, receivers);
+        }
+
+        //按事件名取码并发出去
+        private static bool SendRaw(string eventName, object payload, ReceiverGroup receivers)
+        {
+            byte code = Main.Net.CodeOf(eventName);
+            if (code == 0) return false;
+
+            PhotonNetwork.RaiseEvent(
+                code,
+                payload,
+                new RaiseEventOptions { Receivers = receivers },
+                SendOptions.SendReliable);
+            return true;
         }
 
         //收取页码
@@ -345,7 +359,7 @@ namespace TruckShelfScreen
         {
             if (data is not int page || !Valid(page))
             {
-                WarnForeign(PageSetCode, data);
+                WarnPayload("PageSet", data);
                 return;
             }
 
@@ -356,22 +370,21 @@ namespace TruckShelfScreen
         }
 
         //解包失败
-        private static void WarnForeign(byte code, object data)
+        private static void WarnPayload(string eventName, object data)
         {
-            Main.Log.LogError($"[Net] code {code} carries a foreign packet: {data ?? "null"} ({data?.GetType().Name ?? "null"})");
+            Main.Log.LogError($"[Net] {eventName} carries a malformed payload: {data ?? "null"} ({data?.GetType().Name ?? "null"})");
         }
 
-        //主机下发当前页文字null表示交还该页
+        //主机下发当前页文字.null表示交还该页
         private static void SendText(int page, string text)
         {
             if (!SemiFunc.IsMasterClientOrSingleplayer()) return;
-            if (!SemiFunc.IsMultiplayer() || !PhotonNetwork.InRoom) return;
-            if (_lastTextPage == page && _lastText == text) return;
+            if (!SemiFunc.IsMultiplayer()) return;
+            if (lastTextPage == page && lastText == text) return;
 
-            _lastTextPage = page;
-            _lastText = text;
-            PhotonNetwork.RaiseEvent(TextSetCode, new object[] { page, text },
-                new RaiseEventOptions { Receivers = ReceiverGroup.Others }, SendOptions.SendReliable);
+            lastTextPage = page;
+            lastText = text;
+            SendRaw("TextSet", new object[] { page, text }, ReceiverGroup.Others);
         }
 
         //收取主机下发的文字包
@@ -379,13 +392,13 @@ namespace TruckShelfScreen
         {
             if (data is not object[] pack || pack.Length < 2)
             {
-                WarnForeign(TextSetCode, data);
+                WarnPayload("TextSet", data);
                 return;
             }
 
             if (pack[0] is not int page || !Valid(page))
             {
-                WarnForeign(TextSetCode, pack[0]);
+                WarnPayload("TextSet", pack[0]);
                 return;
             }
 
@@ -397,19 +410,40 @@ namespace TruckShelfScreen
                 s.Remote = false;
                 s.Synced = false;
                 s.Cached = null;
-                _instance?.RefreshIfShowing(page);
+                instance?.RefreshIfShowing(page);
                 return;
             }
 
             s.Remote = true;
             if (s.Cached == text) return;
             s.Cached = text;
-            _instance?.RefreshIfShowing(page);
+            instance?.RefreshIfShowing(page);
+        }
+
+        //测试用：F8 直接广播切页和文本，自己不先写本地，靠回包更新
+        private static void TestBroadcast()
+        {
+            const int page = 0;
+            const string text = "F8 test text";
+
+            Main.Log.LogInfo($"[F8] ready={Netcode.IsReady} pageCode={Main.Net.CodeOf("PageSet")} textCode={Main.Net.CodeOf("TextSet")}");
+
+            if (!SemiFunc.IsMultiplayer())
+            {
+                //一个人时没法广播，直接走一遍本地接收逻辑方便看效果
+                Main.Log.LogWarning("[F8] not in a multiplayer room with another player, running receive path locally instead");
+                OnPageSet(page);
+                OnTextSet(new object[] { page, text });
+                return;
+            }
+
+            SendRaw("PageSet", page, ReceiverGroup.All);
+            SendRaw("TextSet", new object[] { page, text }, ReceiverGroup.All);
         }
 
         private void OnDestroy()
         {
-            if (_instance == this) _instance = null;
+            if (instance == this) instance = null;
         }
     }
 }

@@ -35,4 +35,11 @@
 		<None Update="truckshelf" CopyToPluginOutputDirectory="Always" />
 	</ItemGroup>
 
+	<ItemGroup>
+		<Reference Include="RepoNetcodeMini">
+			<HintPath>..\RepoNetcodeMini.dll</HintPath>
+			<Private>false</Private>
+		</Reference>
+	</ItemGroup>
+
 </Project>

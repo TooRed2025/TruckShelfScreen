@@ -5,11 +5,13 @@ using ExitGames.Client.Photon;
 using HarmonyLib;
 using Photon.Pun;
 using Photon.Realtime;
+using RepoNetcodeMini;
 using System;
 
 namespace TruckShelfScreen
 {
     [BepInPlugin(PluginGuid, PluginName, PluginVersion)]
+    [BepInDependency("TooRed.RepoNetcodeMini", BepInDependency.DependencyFlags.HardDependency)]
     public class Main : BaseUnityPlugin, IOnEventCallback
     {
         private const string PluginGuid = "TooRed.TruckShelfScreen";
@@ -20,6 +22,8 @@ namespace TruckShelfScreen
         public static ConfigEntry<string> DeBug { get; private set; }
         public static ConfigEntry<int> ScreenFontSize { get; private set; }
         public static ConfigEntry<string> FontName { get; private set; }
+
+        internal static ModChannel Net { get; private set; }
 
         private static Harmony Harmony;
 
@@ -36,8 +40,21 @@ namespace TruckShelfScreen
             FontName = Config.Bind("Screen", "Font Name", "NotoSansSC-VariableFont", new ConfigDescription("Name of the font asset used on the screen. Leave empty to use the game default font.", null));
             FontName.SettingChanged += OnFontNameChanged;
 
-            Harmony.PatchAll();
+            Net = Netcode.Declare(PluginGuid);
+            Net.Event("PageSet");
+            Net.Event("TextSet");
+
             PhotonNetwork.AddCallbackTarget(this);
+            Harmony.PatchAll();
+        }
+
+        public void OnEvent(EventData photonEvent)
+        {
+            if (photonEvent.Code == 0) return;
+            if (photonEvent.Code == Net.CodeOf("PageSet"))
+                ScreenUI.OnPageSet(photonEvent.CustomData);
+            else if (photonEvent.Code == Net.CodeOf("TextSet"))
+                ScreenUI.OnTextSet(photonEvent.CustomData);
         }
 
         private static void OnScreenFontSizeChanged(object sender, EventArgs e)
@@ -58,24 +75,10 @@ namespace TruckShelfScreen
             Log.LogInfo($"{message}");
         }
 
-        //收到其他玩家发来的模组事件
-        public void OnEvent(EventData photonEvent)
-        {
-            switch (photonEvent.Code)
-            {
-                case ScreenUI.PageSetCode:
-                    ScreenUI.OnPageSet(photonEvent.CustomData);
-                    break;
-                case ScreenUI.TextSetCode:
-                    ScreenUI.OnTextSet(photonEvent.CustomData);
-                    break;
-            }
-        }
-
         private void OnDestroy()
         {
-            Harmony?.UnpatchSelf();
             PhotonNetwork.RemoveCallbackTarget(this);
+            Harmony?.UnpatchSelf();
         }
     }
 }
