@@ -1,6 +1,6 @@
 {
   "name": "TruckShelfScreen",
-  "version_number": "1.0.0",
+  "version_number": "1.0.1",
   "website_url": "https://github.com/TooRed2025/TruckShelfScreen",
   "description": "Adds a cargo shelf and an interactive screen to the truck",
   "dependencies": [

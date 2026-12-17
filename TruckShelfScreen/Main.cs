@@ -16,10 +16,11 @@ namespace TruckShelfScreen
     {
         private const string PluginGuid = "TooRed.TruckShelfScreen";
         private const string PluginName = "Truck_Shelf&Screen";
-        private const string PluginVersion = "1.0.0";
+        private const string PluginVersion = "1.0.1";
 
         internal static ManualLogSource Log { get; private set; }
         public static ConfigEntry<string> DeBug { get; private set; }
+        public static ConfigEntry<bool> EnableShelf { get; private set; }
         public static ConfigEntry<int> ScreenFontSize { get; private set; }
         public static ConfigEntry<string> FontName { get; private set; }
 
@@ -34,6 +35,7 @@ namespace TruckShelfScreen
 
             Log.LogInfo(PluginName + " " + PluginVersion);
 
+            EnableShelf = Config.Bind("Shelf", "Enable Shelf", true, "Turn it off to hide the cargo shelf");
             DeBug = Config.Bind("General", "Debug Mode", "Off", new ConfigDescription("Debug Mode", new AcceptableValueList<string>("Off", "Debug", "All")));
             ScreenFontSize = Config.Bind("Screen", "Font Size", 36, new ConfigDescription("Text size on the truck screen", new AcceptableValueRange<int>(12, 120)));
             ScreenFontSize.SettingChanged += OnScreenFontSizeChanged;

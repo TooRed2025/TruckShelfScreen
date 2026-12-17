@@ -11,9 +11,10 @@ Puts a shelf and a screen in the back of the truck.
 
 ## Other
 
-- This is a cut-down piece of my other mod. If something here behaves worse than it does there, that's me trimming too much.
 - The default page is a bad joke. You can change it.
 - Found a bug? Tell me and I'll fix it. GitHub or Discord works.
+
+## Modders
 
 Other mods can print on the screen:
 

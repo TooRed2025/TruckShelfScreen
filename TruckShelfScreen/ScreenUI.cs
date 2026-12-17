@@ -142,7 +142,7 @@ namespace TruckShelfScreen
 
         private void Update()
         {
-            if (Input.GetKeyDown(KeyCode.F8)) TestBroadcast();
+            //if (Input.GetKeyDown(KeyCode.F8)) TestBroadcast();
 
             if (camera == null) camera = Camera.main;
             if (camera == null) return;
@@ -420,7 +420,7 @@ namespace TruckShelfScreen
             instance?.RefreshIfShowing(page);
         }
 
-        //测试用：F8 直接广播切页和文本，自己不先写本地，靠回包更新
+        /*/测试用：F8 直接广播切页和文本，自己不先写本地，靠回包更新
         private static void TestBroadcast()
         {
             const int page = 0;
@@ -439,7 +439,7 @@ namespace TruckShelfScreen
 
             SendRaw("PageSet", page, ReceiverGroup.All);
             SendRaw("TextSet", new object[] { page, text }, ReceiverGroup.All);
-        }
+        }*/
 
         private void OnDestroy()
         {

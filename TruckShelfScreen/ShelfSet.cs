@@ -31,6 +31,7 @@ namespace TruckShelfScreen
 
         private static void TruckShelf(Transform mesh)
         {
+            if (!Main.EnableShelf.Value) return;
             if (!SemiFunc.RunIsLevel() && !SemiFunc.RunIsLobby()) return;
             if (mesh.Find("__TruckShelf") != null) return;
 
@@ -136,6 +137,7 @@ namespace TruckShelfScreen
 
         public static void ShelfPriority(ItemManager manager)
         {
+            if (Shelf == null) return;
             var list = manager.purchasedItems;
             if (list.Count < 2) return;
 
